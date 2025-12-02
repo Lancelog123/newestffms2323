@@ -18,6 +18,7 @@
                 $table->enum('role', ['admin', 'worker'])->default('worker');
                 $table->enum('status', ['pending', 'approved', 'rejected'])->default('pending');
                 $table->timestamps();
+                $table->softDeletes();
             });
             
         }

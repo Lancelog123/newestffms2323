@@ -4,30 +4,24 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-
+use Illuminate\Database\Eloquent\SoftDeletes;
 class Task extends Model
 {
-    use HasFactory;
+    use HasFactory,SoftDeletes;
 
-    protected $fillable = [
-        'title',
-        'remarks',
-        'type',
-        'status',
-        'task_date',
-    ];
+    protected $fillable = ['title', 'remarks', 'type'];
 
-    // Many-to-Many with Ponds
+    // Ponds where this task is assigned
     public function ponds()
     {
-        return $this->belongsToMany(Pond::class, 'task_pond', 'task_id', 'pond_id');
+        return $this->belongsToMany(Pond::class, 'pond_tasks', 'task_id', 'pond_id')
+                    ->withPivot('status', 'date')
+                    ->withTimestamps();
     }
-    
-    
 
-    // Many-to-Many with Workers (Users)
-    public function workers()
+    // PondTask entries (daily assignments)
+    public function pondTasks()
     {
-        return $this->belongsToMany(User::class, 'task_worker', 'task_id', 'worker_id');
+        return $this->hasMany(PondTask::class);
     }
 }

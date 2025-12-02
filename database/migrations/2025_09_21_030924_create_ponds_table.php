@@ -6,31 +6,66 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
-        Schema::table('ponds', function (Blueprint $table) {
-            // Change the 'type' column to have the new enum options
-            $table->enum('type', ['growout', 'fingerlings', 'breeders'])->default('growout')->change();
+        // 1️⃣ Create ponds table first
+        if (!Schema::hasTable('ponds')) {
+            Schema::create('ponds', function (Blueprint $table) {
+                $table->id();
+                $table->string('name');
+                $table->enum('type', ['growout', 'fingerlings', 'breeders'])->default('growout');
+                $table->enum('category', ['mud', 'concrete'])->default('mud');
+                $table->string('location')->nullable();
+                $table->timestamps();
+                $table->index('type');
+                $table->index('category');
+                $table->softDeletes();
+            });
+        }
 
-            // Add a new 'category' column
-            $table->enum('category', ['mud', 'concrete'])->default('mud')->after('type');
-        });
+        // 2️⃣ Create nets table (depends on ponds)
+        if (!Schema::hasTable('nets')) {
+            Schema::create('nets', function (Blueprint $table) {
+                $table->id();
+                $table->foreignId('pond_id')->constrained('ponds')->onDelete('cascade');
+                $table->string('identifier');
+                $table->integer('quantity')->default(0);
+                $table->timestamps();
+                $table->softDeletes();
+            });
+        }
+
+        // 3️⃣ Create tasks table
+        if (!Schema::hasTable('tasks')) {
+            Schema::create('tasks', function (Blueprint $table) {
+                $table->id();
+                $table->string('title');
+                $table->text('remarks')->nullable();
+                $table->enum('type', ['feeding','medication','maintenance','other']);
+                $table->enum('status', ['pending','completed'])->default('pending');
+                $table->timestamps();
+                $table->softDeletes();
+            });
+        }
+
+        // 4️⃣ Create task_pond pivot table
+        if (!Schema::hasTable('task_pond')) {
+            Schema::create('task_pond', function (Blueprint $table) {
+                $table->id();
+                $table->foreignId('task_id')->constrained('tasks')->onDelete('cascade');
+                $table->foreignId('pond_id')->constrained('ponds')->onDelete('cascade');
+                $table->timestamps();
+                $table->softDeletes();
+            });
+        }
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
-        Schema::table('ponds', function (Blueprint $table) {
-            // Revert the 'type' column back to old enum options if needed
-            $table->enum('type', ['grow_out', 'fingerlings', 'breeders'])->default('grow_out')->change();
-
-            // Drop the 'category' column
-            $table->dropColumn('category');
-        });
+        // Drop tables in reverse order to avoid foreign key errors
+        Schema::dropIfExists('task_pond');
+        Schema::dropIfExists('tasks');
+        Schema::dropIfExists('nets');
+        Schema::dropIfExists('ponds');
     }
 };

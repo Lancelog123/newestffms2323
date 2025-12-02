@@ -4,19 +4,41 @@ namespace App\Http\Controllers;
 
 use App\Models\Net;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 class NetController extends Controller
 {
-    // Get nets for a pond
+
     public function index(Request $request)
     {
         $pond_id = $request->query('pond_id');
-        $nets = Net::where('pond_id', $pond_id)->get();
+
+      
+        if ($pond_id) {
+            $pond = DB::table('ponds')->where('id', $pond_id)->first();
+
+            if (!$pond) {
+                return response()->json(['data' => []]);
+            }
+
+     
+            if (strtolower($pond->type) === 'growout') {
+                return response()->json(['data' => []]);
+            }
+        }
+
+
+        $query = Net::select('id', 'pond_id', 'identifier', 'quantity')
+                    ->when($pond_id, fn($q) => $q->where('pond_id', $pond_id))
+                    ->orderBy('identifier');
+
+        $nets = $query->paginate(50);
+
         return response()->json(['data' => $nets]);
     }
 
-    // Create a new net
+
     public function store(Request $request)
     {
         $validator = Validator::make($request->all(), [
@@ -29,11 +51,23 @@ class NetController extends Controller
             return response()->json(['errors' => $validator->errors()], 422);
         }
 
+        
+        $pond = DB::table('ponds')->where('id', $request->pond_id)->first();
+        if ($pond && strtolower($pond->type) === 'growout') {
+            return response()->json([
+                'errors' => ['pond_id' => ['Grow-out ponds cannot have nets']]
+            ], 422);
+        }
+
         $net = Net::create($request->all());
-        return response()->json(['message' => 'Net created successfully', 'net' => $net], 201);
+
+        return response()->json([
+            'message' => 'Net created successfully',
+            'net' => $net
+        ], 201);
     }
 
-    // Update an existing net
+    
     public function update(Request $request, $id)
     {
         $net = Net::findOrFail($id);
@@ -54,10 +88,19 @@ class NetController extends Controller
         ]);
     }
 
-    // Optional: Delete a net
+
     public function destroy($id)
     {
         $net = Net::findOrFail($id);
+
+
+        $pond = DB::table('ponds')->where('id', $net->pond_id)->first();
+        if ($pond && strtolower($pond->type) === 'growout') {
+            return response()->json([
+                'errors' => ['net' => ['Grow-out ponds have no nets to delete']]
+            ], 422);
+        }
+
         $net->delete();
 
         return response()->json([

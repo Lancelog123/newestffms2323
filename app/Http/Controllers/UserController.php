@@ -3,15 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Models\LoginLog; 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 
 class UserController extends Controller
 {
-    /**
-     * Register a new user (default status = pending).
-     */
+   
     public function register(Request $request)
     {
         $validator = Validator::make($request->all(), [
@@ -20,7 +19,7 @@ class UserController extends Controller
             'email'    => 'required|email|unique:users,email',
             'phone'    => 'nullable|string|max:20',
             'password' => 'required|string|min:6',
-            'role'     => 'in:admin,worker' // default worker if not given
+            'role'     => 'nullable|in:admin,worker'
         ]);
 
         if ($validator->fails()) {
@@ -43,9 +42,7 @@ class UserController extends Controller
         ], 201);
     }
 
-    /**
-     * Login (only approved users can log in).
-     */
+  
     public function login(Request $request)
     {
         $validator = Validator::make($request->all(), [
@@ -67,24 +64,32 @@ class UserController extends Controller
             return response()->json(['message' => 'Account not approved'], 403);
         }
 
+
+        $token = $user->createToken('api-token')->plainTextToken;
+
+       
+        LoginLog::create([
+            'user_id'     => $user->id,
+            'ip_address'  => $request->ip(),
+            'user_agent'  => $request->userAgent(),
+            'logged_in_at'=> now(),
+        ]);
+
         return response()->json([
             'message' => 'Login successful',
-            'user' => $user
+            'user' => $user,
+            'token' => $token
         ]);
     }
 
-    /**
-     * List all pending users.
-     */
+   
     public function pending()
     {
         $users = User::where('status', 'pending')->get();
         return response()->json($users);
     }
 
-    /**
-     * Approve a user.
-     */
+  
     public function approve($id)
     {
         $user = User::find($id);
@@ -101,9 +106,7 @@ class UserController extends Controller
         ]);
     }
 
-    /**
-     * Reject a user.
-     */
+ 
     public function reject($id)
     {
         $user = User::find($id);
@@ -119,12 +122,13 @@ class UserController extends Controller
             'user' => $user
         ]);
     }
-    public function approvedWorkers()
-{
-    $workers = User::where('role', 'worker')
-                   ->where('status', 'approved')
-                   ->get();
 
-    return response()->json($workers);
-}
+    public function approvedWorkers()
+    {
+        $workers = User::where('role', 'worker')
+                       ->where('status', 'approved')
+                       ->get();
+
+        return response()->json($workers);
+    }
 }

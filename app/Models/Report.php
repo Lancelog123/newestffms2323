@@ -4,10 +4,11 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Report extends Model
 {
-    use HasFactory;
+    use HasFactory,SoftDeletes;
 
     protected $fillable = [
         'pond_id',
@@ -16,5 +17,16 @@ class Report extends Model
         'image',
         'status',
     ];
-}
 
+    // Add this relationship
+    public function pond()
+    {
+        return $this->belongsTo(Pond::class, 'pond_id');
+    }
+
+    // Optional: relationship to worker
+    public function worker()
+    {
+        return $this->belongsTo(User::class, 'worker_id');
+    }
+}

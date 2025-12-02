@@ -18,8 +18,15 @@ return new class extends Migration
             $table->enum('status', ['pending','approved','rejected'])->default('pending');
             $table->timestamps();
 
+            // Foreign keys
             $table->foreign('pond_id')->references('id')->on('ponds')->onDelete('cascade');
             $table->foreign('user_id')->references('id')->on('users')->onDelete('cascade');
+
+            // ✅ Indexes for faster queries
+            $table->index('pond_id');
+            $table->index('user_id');
+            $table->index('status');
+            $table->softDeletes();
         });
     }
 

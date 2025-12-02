@@ -7,14 +7,10 @@ use Illuminate\Http\Request;
 
 class PondSupplyController extends Controller
 {
-    /**
-     * List pond supplies
-     * - Workers see only their requests (based on worker_id passed from frontend)
-     * - Admin sees all (if worker_id not provided)
-     */
+    
     public function index(Request $request)
     {
-        $query = PondSupply::with(['pond', 'user']); // eager load relationships
+        $query = PondSupply::with(['pond', 'user']);
 
         if ($request->worker_id) {
             $query->where('user_id', $request->worker_id);
@@ -24,12 +20,12 @@ class PondSupplyController extends Controller
             $query->where('pond_id', $request->pond_id);
         }
 
-        return response()->json($query->orderBy('created_at', 'desc')->get());
+        
+        $supplies = $query->orderBy('created_at', 'desc')->get();
+
+        return response()->json($supplies);
     }
 
-    /**
-     * Worker submits a new pond supply request
-     */
     public function store(Request $request)
     {
         $request->validate([
@@ -52,9 +48,7 @@ class PondSupplyController extends Controller
         return response()->json($supply, 201);
     }
 
-    /**
-     * Admin approves or rejects a pond supply request
-     */
+
     public function updateStatus(Request $request, PondSupply $supply)
     {
         $request->validate([

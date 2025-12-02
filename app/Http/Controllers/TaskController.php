@@ -3,99 +3,123 @@
 namespace App\Http\Controllers;
 
 use App\Models\Task;
+use App\Models\Pond;
+use App\Models\PondTask;
 use Illuminate\Http\Request;
 
 class TaskController extends Controller
 {
-    // List all tasks with ponds
-    public function index(Request $request)
+  
+    public function index()
     {
-        $pond_id = $request->query('pond_id'); // optional filter
-
-        $query = Task::with('ponds');
-
-        // Filter by pond if pond_id is provided
-        if ($pond_id) {
-            $query->whereHas('ponds', function($q) use ($pond_id) {
-                $q->where('ponds.id', $pond_id);
-            });
-        }
-
-        $tasks = $query->orderBy('created_at', 'desc')->get();
-
+        $tasks = Task::all();
         return response()->json(['data' => $tasks]);
     }
 
-    // Create a new task and assign to multiple ponds
+
     public function store(Request $request)
     {
         $request->validate([
             'title' => 'required|string|max:255',
+            'type'  => 'required|in:feeding,medication,maintenance,other',
             'remarks' => 'nullable|string',
-            'type' => 'required|in:feeding,medication,maintenance',
-            'status' => 'nullable|in:pending,completed',
-            'pond_ids' => 'required|array|min:1',
-            'pond_ids.*' => 'integer|exists:ponds,id',
         ]);
 
-        $task = Task::create([
-            'title' => $request->title,
-            'remarks' => $request->remarks,
-            'type' => $request->type,
-            'status' => $request->status ?? 'pending',
-        ]);
-
-        // Assign task to ponds
-        $task->ponds()->sync($request->pond_ids);
+        $task = Task::create($request->only('title','type','remarks'));
 
         return response()->json([
             'message' => 'Task created successfully',
-            'task' => $task->load('ponds')
+            'data' => $task
         ], 201);
     }
 
-    // Show a single task with ponds
     public function show($id)
     {
-        $task = Task::with('ponds')->findOrFail($id);
-        return response()->json($task);
+        $task = Task::find($id);
+        if (!$task) return response()->json(['message' => 'Task not found'], 404);
+
+        return response()->json(['data' => $task]);
     }
 
-    // Update task and its pond assignments
+   
     public function update(Request $request, $id)
     {
-        $task = Task::findOrFail($id);
+        $task = Task::find($id);
+        if (!$task) return response()->json(['message' => 'Task not found'], 404);
 
         $request->validate([
-            'title' => 'sometimes|required|string|max:255',
+            'title' => 'required|string|max:255',
+            'type'  => 'required|in:feeding,medication,maintenance,other',
             'remarks' => 'nullable|string',
-            'type' => 'sometimes|required|in:feeding,medication,maintenance',
-            'status' => 'sometimes|required|in:pending,completed',
-            'pond_ids' => 'sometimes|array|min:1',
-            'pond_ids.*' => 'integer|exists:ponds,id',
         ]);
 
-        // Update task fields
-        $task->update($request->only(['title', 'remarks', 'type', 'status']));
-
-        // Update pond assignments if provided
-        if ($request->has('pond_ids')) {
-            $task->ponds()->sync($request->pond_ids);
-        }
+        $task->update($request->only('title','type','remarks'));
 
         return response()->json([
             'message' => 'Task updated successfully',
-            'task' => $task->load('ponds')
+            'data' => $task
         ]);
     }
 
-    // Delete a task
+  
     public function destroy($id)
     {
-        $task = Task::findOrFail($id);
-        $task->ponds()->detach(); // Remove all pond relations
+        $task = Task::find($id);
+        if (!$task) return response()->json(['message' => 'Task not found'], 404);
+
         $task->delete();
 
         return response()->json(['message' => 'Task deleted successfully']);
+    }
+
+ 
+    public function assignToPond(Request $request)
+    {
+        $request->validate([
+            'task_id' => 'required|exists:tasks,id',
+            'pond_ids' => 'required|array',
+            'pond_ids.*' => 'exists:ponds,id'
+        ]);
+
+        $task = Task::find($request->task_id);
+
+        $task->ponds()->syncWithoutDetaching($request->pond_ids);
+
+        return response()->json(['message' => 'Task assigned to ponds successfully']);
+    }
+
+   
+    public function tasksForPondWorker(Request $request)
+    {
+        $pond_id = $request->query('pond_id');
+        $user_id = $request->user()->id ?? $request->query('user_id');
+
+        if (!$pond_id) {
+            return response()->json(['message' => 'pond_id is required'], 400);
+        }
+
+        $tasks = PondTask::where('pond_id', $pond_id)
+            ->whereHas('pond.workers', function($q) use($user_id){
+                $q->where('users.id', $user_id);
+            })
+            ->whereDate('date', now())
+            ->with('task:id,title,type,remarks')
+            ->get();
+
+        return response()->json(['data' => $tasks]);
+    }
+
+
+    public function updateStatus(Request $request, $id)
+    {
+        $request->validate(['status'=>'required|in:pending,completed']);
+
+        $pondTask = PondTask::find($id);
+        if (!$pondTask) return response()->json(['message'=>'Pond task not found'],404);
+
+        $pondTask->status = $request->status;
+        $pondTask->save();
+
+        return response()->json(['message'=>'Pond task status updated','data'=>$pondTask]);
     }
 }

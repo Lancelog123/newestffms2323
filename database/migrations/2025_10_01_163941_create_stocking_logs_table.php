@@ -6,9 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('stocking_logs', function (Blueprint $table) {
@@ -21,13 +18,16 @@ return new class extends Migration
             $table->integer('quantity');
             $table->date('action_date');
             $table->timestamps();
+
+            // Indexes for faster queries
+            $table->index('pond_id');
+            $table->index('user_id');
+            $table->index('net_id');
+            $table->index('action_date');
+            $table->softDeletes();
         });
-        
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('stocking_logs');

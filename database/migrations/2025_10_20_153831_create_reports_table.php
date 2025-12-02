@@ -6,30 +6,29 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('reports', function (Blueprint $table) {
             $table->id();
-            $table->unsignedBigInteger('pond_id');  // linked to ponds.id
-            $table->unsignedBigInteger('worker_id'); // linked to users.id
+            $table->unsignedBigInteger('pond_id');    // linked to ponds.id
+            $table->unsignedBigInteger('worker_id');  // linked to users.id
             $table->text('reason');
             $table->string('image')->nullable();
             $table->enum('status', ['Pending', 'Reviewed', 'Resolved'])->default('Pending');
             $table->timestamps();
-        
+
+            // Foreign keys
             $table->foreign('pond_id')->references('id')->on('ponds')->onDelete('cascade');
             $table->foreign('worker_id')->references('id')->on('users')->onDelete('cascade');
-        });
-        
-    }
-    
 
-    /**
-     * Reverse the migrations.
-     */
+            // Indexes for faster queries
+            $table->index('pond_id');
+            $table->index('worker_id');
+            $table->index('status');
+            $table->softDeletes();
+        });
+    }
+
     public function down(): void
     {
         Schema::dropIfExists('reports');

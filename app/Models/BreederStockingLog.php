@@ -4,10 +4,10 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-
+use Illuminate\Database\Eloquent\SoftDeletes;
 class BreederStockingLog extends Model
 {
-    use HasFactory;
+    use HasFactory,SoftDeletes;
 
     protected $fillable = [
         'user_id',
@@ -17,6 +17,7 @@ class BreederStockingLog extends Model
         'male_quantity',
         'female_quantity',
         'action_date',
+        'action_type',
     ];
 
     public function user()

@@ -10,34 +10,39 @@ use Illuminate\Support\Facades\Validator;
 
 class HarvestLogController extends Controller
 {
-    // Display all harvest logs (optionally filtered by pond)
+
     public function index(Request $request)
     {
-        $query = HarvestLog::with('pond');
+        $query = HarvestLog::select(
+                'id','pond_id','net_id','type','species',
+                'size_inch','fish_qty','price_per_unit','total_amount','buyer_name','created_at'
+            )
+            ->with([
+                'pond:id,name',
+                'net:id,name'
+            ]);
 
-        if ($request->has('pond_id')) {
+        if ($request->pond_id) {
             $query->where('pond_id', $request->pond_id);
         }
 
-        $harvests = $query->orderBy('created_at', 'desc')->get();
+        $harvests = $query->orderBy('created_at', 'desc')->paginate(50);
 
-        return response()->json([
-            'data' => $harvests
-        ]);
+        return response()->json(['data' => $harvests]);
     }
 
-    // Store new harvest log
+ 
     public function store(Request $request)
     {
         $validator = Validator::make($request->all(), [
             'pond_id'        => 'required|exists:ponds,id',
-            'net_id'         => 'nullable|exists:nets,id', // added for per-net harvest
-            'type'           => 'required|in:grow_out,fingerlings',
-            'species'        => 'required|string',
+            'net_id'         => 'nullable|exists:nets,id',
+            'type'           => 'required|in:grow_out,fingerlings,breeders',
+            'species'        => 'required|string|max:100',
             'size_inch'      => 'required|numeric|min:0.1',
             'fish_qty'       => 'required|integer|min:1',
             'price_per_unit' => 'required|numeric|min:0',
-            'buyer_name'     => 'nullable|string'
+            'buyer_name'     => 'nullable|string|max:255'
         ]);
     
         if ($validator->fails()) {
@@ -53,10 +58,8 @@ class HarvestLogController extends Controller
         }
     
         if ($request->type === 'grow_out') {
-            // Reset all nets
             Net::where('pond_id', $pond->id)->update(['quantity' => 0]);
-        } else {
-            // Fingerlings per net
+        } elseif ($request->type === 'fingerlings') {
             if (!$request->net_id) {
                 return response()->json(['message'=>'net_id is required for fingerlings harvest'], 422);
             }
@@ -70,10 +73,10 @@ class HarvestLogController extends Controller
             $net->quantity -= $deduct;
             $net->save();
         }
-    
         $harvest = HarvestLog::create([
-            'user_id'        => $_SESSION['user_id'] ?? null, 
+            'user_id'        => $request->user()->id, 
             'pond_id'        => $request->pond_id,
+            'net_id'         => $request->net_id ?? null,
             'type'           => $request->type,
             'species'        => $request->species,
             'size_inch'      => $request->size_inch,
@@ -81,20 +84,25 @@ class HarvestLogController extends Controller
             'price_per_unit' => $request->price_per_unit,
             'total_amount'   => $total,
             'buyer_name'     => $request->buyer_name,
-            'net_id'         => $request->net_id ?? null, 
         ]);
+        
     
         return response()->json([
             'message' => 'Harvest log recorded successfully',
             'harvest' => $harvest
         ], 201);
     }
-    
 
-    // Show a single harvest log
+ 
     public function show($id)
     {
-        $harvest = HarvestLog::with('pond')->find($id);
+        $harvest = HarvestLog::select(
+                'id','pond_id','net_id','type','species',
+                'size_inch','fish_qty','price_per_unit','total_amount','buyer_name','created_at'
+            )
+            ->with(['pond:id,name','net:id,name'])
+            ->find($id);
+
         if (!$harvest) {
             return response()->json(['message' => 'Harvest not found'], 404);
         }
@@ -102,7 +110,7 @@ class HarvestLogController extends Controller
         return response()->json($harvest);
     }
 
-    // Delete a harvest log
+
     public function destroy($id)
     {
         $harvest = HarvestLog::find($id);

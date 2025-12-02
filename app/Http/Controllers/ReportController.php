@@ -8,37 +8,28 @@ use Illuminate\Support\Facades\Storage;
 
 class ReportController extends Controller
 {
-    // 🟢 Get all reports
+ 
     public function index()
     {
-        $reports = Report::join('ponds', 'reports.pond_id', '=', 'ponds.id')
-            ->join('users', 'reports.worker_id', '=', 'users.id')
-            ->select(
-                'reports.*',
-                'ponds.name as pond_name',
-                'users.fullname as worker_name'
-            )
-            ->orderBy('reports.created_at', 'desc')
+        $reports = Report::with(['pond:id,name', 'worker:id,fullname'])
+            ->orderBy('created_at', 'desc')
             ->get();
 
         return response()->json(['data' => $reports]);
     }
 
-    // 🟡 Create new report
     public function store(Request $request)
     {
         $request->validate([
-            'pond_id' => 'required|integer',
-            'worker_id' => 'required|integer',
+            'pond_id' => 'required|exists:ponds,id',
+            'worker_id' => 'required|exists:users,id',
             'reason' => 'required|string',
             'image' => 'nullable|image|mimes:jpg,jpeg,png|max:2048'
         ]);
 
-        $imagePath = null;
-
-        if ($request->hasFile('image')) {
-            $imagePath = $request->file('image')->store('reports', 'public');
-        }
+        $imagePath = $request->hasFile('image')
+            ? $request->file('image')->store('reports', 'public')
+            : null;
 
         $report = Report::create([
             'pond_id' => $request->pond_id,
@@ -47,13 +38,15 @@ class ReportController extends Controller
             'image' => $imagePath,
         ]);
 
+        $report->load(['pond:id,name', 'worker:id,fullname']);
+
         return response()->json([
             'message' => 'Report submitted successfully!',
             'data' => $report
         ], 201);
     }
 
-    // 🟠 Update report status
+   
     public function update(Request $request, $id)
     {
         $report = Report::findOrFail($id);
@@ -62,17 +55,26 @@ class ReportController extends Controller
             'status' => 'required|in:Pending,Reviewed,Resolved',
         ]);
 
-        $report->update([
-            'status' => $request->status,
-        ]);
+        $report->update(['status' => $request->status]);
 
-        return response()->json(['message' => 'Report updated successfully', 'data' => $report]);
+        $report->load(['pond:id,name', 'worker:id,fullname']);
+
+        return response()->json([
+            'message' => 'Report updated successfully',
+            'data' => $report
+        ]);
     }
 
-    // 🔴 Delete a report
+
     public function destroy($id)
     {
         $report = Report::findOrFail($id);
+
+        
+        if ($report->image) {
+            Storage::disk('public')->delete($report->image);
+        }
+
         $report->delete();
 
         return response()->json(['message' => 'Report deleted successfully']);

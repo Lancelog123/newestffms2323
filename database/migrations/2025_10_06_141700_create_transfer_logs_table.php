@@ -10,16 +10,13 @@ return new class extends Migration
     {
         Schema::create('transfer_logs', function (Blueprint $table) {
             $table->id();
-            $table->unsignedBigInteger('user_id');           // worker who did the transfer
-            $table->unsignedBigInteger('from_pond_id');      // breeder pond source
-            $table->unsignedBigInteger('to_net_id');         // target net
-            $table->integer('quantity');                     // number of fingerlings
+            $table->foreignId('user_id')->constrained()->onDelete('cascade');
+            $table->foreignId('from_pond_id')->constrained('ponds')->onDelete('cascade');
+            $table->foreignId('from_net_id')->nullable()->constrained('nets')->onDelete('set null');
+            $table->foreignId('to_net_id')->constrained('nets')->onDelete('cascade');
+            $table->integer('quantity');
             $table->timestamps();
-
-            // Foreign keys
-            $table->foreign('user_id')->references('id')->on('users')->onDelete('cascade');
-            $table->foreign('from_pond_id')->references('id')->on('ponds')->onDelete('cascade');
-            $table->foreign('to_net_id')->references('id')->on('nets')->onDelete('cascade');
+            $table->softDeletes();
         });
     }
 

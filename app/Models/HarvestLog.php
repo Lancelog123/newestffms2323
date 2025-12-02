@@ -4,14 +4,16 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class HarvestLog extends Model
 {
-    use HasFactory;
+    use HasFactory,SoftDeletes;
 
     protected $fillable = [
-       'user_id',
+        'user_id',       // added
         'pond_id',
+        'net_id',        // added
         'type',
         'species',
         'size_inch',
@@ -21,8 +23,21 @@ class HarvestLog extends Model
         'buyer_name',
     ];
 
+    // Relation to Pond
     public function pond()
     {
         return $this->belongsTo(Pond::class);
+    }
+
+    // Relation to Net
+    public function net()
+    {
+        return $this->belongsTo(Net::class);
+    }
+
+    // Relation to User
+    public function user()
+    {
+        return $this->belongsTo(User::class);
     }
 }

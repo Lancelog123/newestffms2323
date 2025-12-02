@@ -4,10 +4,13 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Laravel\Sanctum\HasApiTokens;
+use Illuminate\Notifications\Notifiable;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class User extends Authenticatable
 {
-    use HasFactory;
+    use HasApiTokens, HasFactory, Notifiable, SoftDeletes;
 
     protected $fillable = [
         'fullname',
@@ -21,10 +24,15 @@ class User extends Authenticatable
 
     protected $hidden = [
         'password',
+        'remember_token',
     ];
-    public function tasks()
+
+    protected $dates = ['deleted_at']; // For soft delete timestamps
+
+    // Relation: a user can be assigned to many ponds
+    public function ponds()
     {
-        // task_worker is the pivot table
-        return $this->belongsToMany(Task::class, 'task_worker', 'worker_id', 'task_id');
+        return $this->belongsToMany(Pond::class, 'assignments')
+                    ->withPivot('pond_id', 'user_id'); 
     }
 }
