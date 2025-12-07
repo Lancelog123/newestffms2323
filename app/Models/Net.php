@@ -14,15 +14,14 @@ class Net extends Model
         'pond_id',
         'identifier',
         'quantity',
+        'max_capacity',
     ];
 
-    // Relationship: Net belongs to a Pond
     public function pond()
     {
         return $this->belongsTo(Pond::class, 'pond_id');
     }
 
-    // Relationship: Net has many StockingLogs
     public function stockingLogs()
     {
         return $this->hasMany(StockingLog::class);

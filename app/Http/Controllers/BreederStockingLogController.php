@@ -4,10 +4,13 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\BreederStockingLog;
+use App\Models\Pond;
 
 class BreederStockingLogController extends Controller
 {
-  
+    /**
+     * Store a new breeder stocking log
+     */
     public function store(Request $request)
     {
         $request->validate([
@@ -20,9 +23,32 @@ class BreederStockingLogController extends Controller
             'hapa_name'       => 'nullable|string|max:255',
         ]);
 
+        $pond = Pond::findOrFail($request->pond_id);
+        $pondType = strtolower($pond->type);
+
+        if ($pondType !== 'breeders') {
+            return response()->json([
+                'errors' => ['pond_id' => ['Only breeders ponds can use this log']]
+            ], 422);
+        }
+
+        // Maximum breeders per pond (example: 5 breeders per sqm)
+        $maxBreeders = $pond->sqm * 5;
+        $currentTotal = BreederStockingLog::where('pond_id', $pond->id)
+            ->sum('male_quantity') + BreederStockingLog::where('pond_id', $pond->id)
+            ->sum('female_quantity');
+
+        $newTotal = $request->male_quantity + $request->female_quantity;
+
+        if (($currentTotal + $newTotal) > $maxBreeders) {
+            return response()->json([
+                'errors' => ['quantity' => ["Exceeds maximum breeders allowed for this pond ({$maxBreeders})"]]
+            ], 422);
+        }
+
         $log = BreederStockingLog::create([
             'user_id'         => $request->user()->id,  
-            'pond_id'         => $request->pond_id,
+            'pond_id'         => $pond->id,
             'species'         => $request->species,
             'male_quantity'   => $request->male_quantity,
             'female_quantity' => $request->female_quantity,
@@ -37,7 +63,9 @@ class BreederStockingLogController extends Controller
         ], 201);
     }
 
-
+    /**
+     * List breeder logs (optionally by pond)
+     */
     public function index(Request $request)
     {
         $query = BreederStockingLog::with([
@@ -54,7 +82,9 @@ class BreederStockingLogController extends Controller
         ]);
     }
 
-  
+    /**
+     * List logs for a specific worker
+     */
     public function getByWorker(Request $request, $pond_id)
     {
         return response()->json([
@@ -66,7 +96,9 @@ class BreederStockingLogController extends Controller
         ]);
     }
 
-
+    /**
+     * Delete a breeder log
+     */
     public function destroy($id)
     {
         $log = BreederStockingLog::find($id);

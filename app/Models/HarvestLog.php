@@ -11,9 +11,9 @@ class HarvestLog extends Model
     use HasFactory,SoftDeletes;
 
     protected $fillable = [
-        'user_id',       // added
+        'user_id',      
         'pond_id',
-        'net_id',        // added
+        'net_id',       
         'type',
         'species',
         'size_inch',
@@ -23,13 +23,13 @@ class HarvestLog extends Model
         'buyer_name',
     ];
 
-    // Relation to Pond
+
     public function pond()
     {
         return $this->belongsTo(Pond::class);
     }
 
-    // Relation to Net
+
     public function net()
     {
         return $this->belongsTo(Net::class);

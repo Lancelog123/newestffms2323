@@ -6,21 +6,19 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
+ 
     public function up(): void
     {
         Schema::create('breeder_stocking_logs', function (Blueprint $table) {
             $table->id();
-            $table->unsignedBigInteger('user_id');   // The worker who performed the stocking
-            $table->unsignedBigInteger('pond_id');   // Which pond the breeder was stocked into
-            $table->string('species');               // e.g. Tilapia
+            $table->unsignedBigInteger('user_id');   
+            $table->unsignedBigInteger('pond_id');   
+            $table->string('species');               
             $table->integer('male_quantity')->default(0);
             $table->integer('female_quantity')->default(0);
-            $table->string('hapa_name')->nullable(); // Optional hapa/cage name
-            $table->string('action_type');           // e.g., "Stocking", "Transfer"
-            $table->date('action_date');             // Date of action
+            $table->string('hapa_name')->nullable(); 
+            $table->string('action_type');           
+            $table->date('action_date');             
             $table->timestamps();
 
 
@@ -35,9 +33,6 @@ return new class extends Migration
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('breeder_stocking_logs');

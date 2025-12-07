@@ -24,7 +24,7 @@ class PondSupply extends Model
         return $this->belongsTo(User::class);
     }
 
-    // Compute total expense
+  
     public function getTotalAttribute()
     {
         return $this->quantity * $this->unit_price;

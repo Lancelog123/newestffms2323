@@ -12,13 +12,13 @@ class PondTask extends Model
 
     protected $fillable = ['pond_id', 'task_id', 'status', 'date'];
 
-    // The pond this task belongs to
+
     public function pond()
     {
         return $this->belongsTo(Pond::class);
     }
 
-    // The reusable task template
+ 
     public function task()
     {
         return $this->belongsTo(Task::class);

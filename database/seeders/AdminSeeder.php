@@ -15,7 +15,7 @@ class AdminSeeder extends Seeder
             ['username' => 'admin'], // condition (unique)
             [
                 'fullname' => 'System Administrator',
-                'email' => 'admin@example.com',
+                'email' => 'admin@gmail.com',
                 'phone' => '09123456789',
                 'password' => Hash::make('password123'),
                 'role' => 'admin',

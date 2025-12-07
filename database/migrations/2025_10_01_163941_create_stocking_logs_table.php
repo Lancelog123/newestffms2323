@@ -13,13 +13,13 @@ return new class extends Migration
             $table->foreignId('user_id')->constrained()->onDelete('cascade');
             $table->foreignId('pond_id')->constrained()->onDelete('cascade');
             $table->foreignId('net_id')->nullable()->constrained('nets')->onDelete('set null');
-            $table->string('action_type'); // stock, transfer, harvest
+            $table->string('action_type'); 
             $table->string('species');
             $table->integer('quantity');
             $table->date('action_date');
             $table->timestamps();
 
-            // Indexes for faster queries
+         
             $table->index('pond_id');
             $table->index('user_id');
             $table->index('net_id');

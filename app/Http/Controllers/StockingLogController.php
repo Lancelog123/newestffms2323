@@ -5,11 +5,10 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\StockingLog;
 use App\Models\Net;
-use Illuminate\Support\Facades\DB;
+use App\Models\Pond;
 
 class StockingLogController extends Controller
 {
-   
     public function store(Request $request)
     {
         $request->validate([
@@ -23,16 +22,81 @@ class StockingLogController extends Controller
             'net_id'      => 'nullable|exists:nets,id',
         ]);
 
-        
-        $pond = DB::table('ponds')->where('id', $request->pond_id)->first();
+        $pond = Pond::find($request->pond_id);
+
+        if (!$pond) {
+            return response()->json([
+                'errors' => ['pond' => ['Pond not found']]
+            ], 404);
+        }
+
         $pondType = strtolower($pond->type);
 
+        // ===================================================
+        // GROW-OUT LOGIC: FINGERLINGS ONLY
+        // ===================================================
+        if ($pondType === 'grow_out') {
+
+            // ❌ Reject adults immediately
+            if (strtolower($request->species) !== 'fingerlings') {
+                return response()->json([
+                    'errors' => [
+                        'species' => ['Only fingerlings can be stocked in grow-out ponds.']
+                    ]
+                ], 422);
+            }
+
+            // Base maximum capacity of the pond (example: 500)
+            $baseCapacity = $pond->max_capacity;
+
+            // Apply 20% mortality allowance
+            $allowedCapacity = $baseCapacity * 1.20;
+
+            // Current total fish inside pond
+            $currentQty = StockingLog::where('pond_id', $pond->id)->sum('quantity');
+        }
+
+        // ===================================================
+        // BREEDER PONDS (unchanged)
+        // ===================================================
+        elseif ($pondType === 'breeder') {
+
+            // 20,000 per net
+            $allowedCapacity = 20000;
+
+            if ($request->net_id) {
+                $currentQty = StockingLog::where('net_id', $request->net_id)->sum('quantity');
+            } else {
+                $currentQty = 0;
+            }
+        }
+
+        else {
+            return response()->json(['errors' => ['pond' => ['Unknown pond type']]], 422);
+        }
+
+        // ===================================================
+        // CAPACITY VALIDATION
+        // ===================================================
+        if (($currentQty + $request->quantity) > $allowedCapacity) {
+            $remaining = $allowedCapacity - $currentQty;
+
+            return response()->json([
+                'errors' => [
+                    'quantity' => [
+                        "Adding {$request->quantity} exceeds max allowed. Remaining capacity: {$remaining}"
+                    ]
+                ]
+            ], 422);
+        }
+
+        // ===================================================
+        // HANDLING NETS (for breeders only)
+        // ===================================================
         $net_id = null;
 
-      
-        if ($pondType !== 'grow_out') {
+        if ($pondType === 'breeder') {
 
-           
             if (!empty($request->hapa_name)) {
                 $net = Net::create([
                     'pond_id'    => $request->pond_id,
@@ -42,23 +106,20 @@ class StockingLogController extends Controller
                 $net_id = $net->id;
             }
 
-           
-            if ($request->net_id) {
+            elseif ($request->net_id) {
                 $net_id = $request->net_id;
-
                 $net = Net::find($net_id);
+
                 if ($net) {
                     $net->quantity += $request->quantity;
                     $net->save();
                 }
             }
-
-        } else {
-         
-            $net_id = null;
         }
 
-    
+        // ===================================================
+        // SAVE STOCKING LOG
+        // ===================================================
         $log = StockingLog::create([
             'user_id'     => $request->user_id,
             'pond_id'     => $request->pond_id,
@@ -69,59 +130,11 @@ class StockingLogController extends Controller
             'action_date' => $request->action_date,
         ]);
 
-       
         $log->load('net');
 
         return response()->json([
             'message' => 'Stocking log created successfully',
             'log'     => $log
         ], 201);
-    }
-
-   
-    public function index(Request $request)
-    {
-        $query = StockingLog::with('net')->where('quantity', '>', 0);
-
-        if ($request->has('pond_id')) {
-            $query->where('pond_id', $request->pond_id);
-        }
-
-        $logs = $query->orderBy('action_date', 'desc')->get();
-
-        return response()->json(['data' => $logs]);
-    }
-
-
-    public function getByWorker($pond_id, $user_id)
-    {
-        $logs = StockingLog::with('net')
-            ->where('pond_id', $pond_id)
-            ->where('user_id', $user_id)
-            ->where('quantity', '>', 0)
-            ->orderBy('action_date', 'desc')
-            ->get();
-
-        return response()->json(['data' => $logs]);
-    }
-
-    
-    public function destroy($id)
-    {
-        $log = StockingLog::findOrFail($id);
-
-
-        if ($log->net_id) {
-            $net = Net::find($log->net_id);
-            if ($net) {
-                $net->quantity -= $log->quantity;
-                $net->quantity = max(0, $net->quantity);
-                $net->save();
-            }
-        }
-
-        $log->delete();
-
-        return response()->json(['message' => 'Stocking log deleted']);
     }
 }

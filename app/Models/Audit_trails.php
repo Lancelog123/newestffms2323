@@ -26,7 +26,6 @@ class AuditTrail extends Model
         'new_values' => 'array',
     ];
 
-    // Optional relationship to User
     public function user()
     {
         return $this->belongsTo(User::class);

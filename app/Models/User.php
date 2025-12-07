@@ -27,9 +27,9 @@ class User extends Authenticatable
         'remember_token',
     ];
 
-    protected $dates = ['deleted_at']; // For soft delete timestamps
+    protected $dates = ['deleted_at']; 
 
-    // Relation: a user can be assigned to many ponds
+   
     public function ponds()
     {
         return $this->belongsToMany(Pond::class, 'assignments')

@@ -16,13 +16,13 @@ class WaterParameter extends Model
 
     protected $dates = ['deleted_at'];
 
-    // Relation to Pond
+
     public function pond()
     {
         return $this->belongsTo(Pond::class);
     }
 
-    // Compute alerts dynamically
+
     public function getAlertsAttribute()
     {
         $alerts = [];
@@ -48,7 +48,7 @@ class WaterParameter extends Model
         return implode(', ', $alerts);
     }
 
-    // Compute prescriptive suggestions dynamically
+    
     public function getSuggestionsAttribute()
     {
         $suggestions = [];

@@ -10,28 +10,41 @@ use Illuminate\Support\Facades\Validator;
 
 class HarvestLogController extends Controller
 {
-
+    // List harvests (default: pending only)
     public function index(Request $request)
     {
-        $query = HarvestLog::select(
-                'id','pond_id','net_id','type','species',
-                'size_inch','fish_qty','price_per_unit','total_amount','buyer_name','created_at'
-            )
-            ->with([
-                'pond:id,name',
-                'net:id,name'
+        try {
+            $query = HarvestLog::with(['pond:id,name', 'net:id,identifier']);
+
+            // Optional filter by pond
+            if ($request->pond_id) {
+                $query->where('pond_id', $request->pond_id);
+            }
+
+            // Optional filter by status
+            $status = $request->status ?? 'pending';
+            $query->where('status', $status);
+
+            $harvests = $query->orderBy('created_at', 'desc')->paginate(50);
+
+            return response()->json([
+                'data' => $harvests->items(),
+                'pagination' => [
+                    'total' => $harvests->total(),
+                    'per_page' => $harvests->perPage(),
+                    'current_page' => $harvests->currentPage(),
+                    'last_page' => $harvests->lastPage(),
+                ],
             ]);
-
-        if ($request->pond_id) {
-            $query->where('pond_id', $request->pond_id);
+        } catch (\Exception $e) {
+            return response()->json([
+                'message' => 'Failed to fetch harvests',
+                'error' => $e->getMessage(),
+            ], 500);
         }
-
-        $harvests = $query->orderBy('created_at', 'desc')->paginate(50);
-
-        return response()->json(['data' => $harvests]);
     }
 
- 
+    // Worker submits a harvest request
     public function store(Request $request)
     {
         $validator = Validator::make($request->all(), [
@@ -44,37 +57,26 @@ class HarvestLogController extends Controller
             'price_per_unit' => 'required|numeric|min:0',
             'buyer_name'     => 'nullable|string|max:255'
         ]);
-    
+
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 422);
         }
-    
-        $harvestQty = $request->fish_qty;
-        $total = $harvestQty * $request->price_per_unit;
-    
+
         $pond = Pond::find($request->pond_id);
-        if (!$pond) {
-            return response()->json(['message' => 'Pond not found'], 404);
+        if (!$pond) return response()->json(['message' => 'Pond not found'], 404);
+
+        if (strtolower($pond->type) === 'breeders') {
+            return response()->json(['message' => 'Cannot harvest from breeder pond'], 422);
         }
-    
-        if ($request->type === 'grow_out') {
-            Net::where('pond_id', $pond->id)->update(['quantity' => 0]);
-        } elseif ($request->type === 'fingerlings') {
-            if (!$request->net_id) {
-                return response()->json(['message'=>'net_id is required for fingerlings harvest'], 422);
-            }
-    
-            $net = Net::find($request->net_id);
-            if (!$net) {
-                return response()->json(['message'=>'Net not found'], 404);
-            }
-    
-            $deduct = min($net->quantity, $harvestQty);
-            $net->quantity -= $deduct;
-            $net->save();
+
+        if ($request->type === 'fingerlings' && !$request->net_id) {
+            return response()->json(['message' => 'net_id is required for fingerlings harvest'], 422);
         }
+
+        $total = $request->fish_qty * $request->price_per_unit;
+
         $harvest = HarvestLog::create([
-            'user_id'        => $request->user()->id, 
+            'user_id'        => $request->user()->id,
             'pond_id'        => $request->pond_id,
             'net_id'         => $request->net_id ?? null,
             'type'           => $request->type,
@@ -84,24 +86,19 @@ class HarvestLogController extends Controller
             'price_per_unit' => $request->price_per_unit,
             'total_amount'   => $total,
             'buyer_name'     => $request->buyer_name,
+            'status'         => 'pending',
         ]);
-        
-    
+
         return response()->json([
-            'message' => 'Harvest log recorded successfully',
+            'message' => 'Harvest request created (pending approval)',
             'harvest' => $harvest
         ], 201);
     }
 
- 
+    // Show a single harvest
     public function show($id)
     {
-        $harvest = HarvestLog::select(
-                'id','pond_id','net_id','type','species',
-                'size_inch','fish_qty','price_per_unit','total_amount','buyer_name','created_at'
-            )
-            ->with(['pond:id,name','net:id,name'])
-            ->find($id);
+        $harvest = HarvestLog::with(['pond:id,name', 'net:id,identifier'])->find($id);
 
         if (!$harvest) {
             return response()->json(['message' => 'Harvest not found'], 404);
@@ -110,16 +107,58 @@ class HarvestLogController extends Controller
         return response()->json($harvest);
     }
 
-
+    // Delete a pending harvest
     public function destroy($id)
     {
         $harvest = HarvestLog::find($id);
-        if (!$harvest) {
-            return response()->json(['message' => 'Harvest not found'], 404);
+        if (!$harvest) return response()->json(['message' => 'Harvest not found'], 404);
+
+        if ($harvest->status !== 'pending') {
+            return response()->json(['message' => 'Only pending harvests can be deleted'], 400);
         }
 
         $harvest->delete();
-
         return response()->json(['message' => 'Harvest log deleted successfully']);
+    }
+
+    // Approve a pending harvest
+    public function approve($id)
+    {
+        $harvest = HarvestLog::find($id);
+        if (!$harvest) return response()->json(['message' => 'Harvest not found'], 404);
+        if ($harvest->status !== 'pending') return response()->json(['message' => 'Only pending harvests can be approved'], 400);
+
+        $harvest->status = 'approved';
+        $harvest->save();
+
+        // Adjust net quantity safely
+        if ($harvest->type === 'fingerlings' && $harvest->net_id) {
+            $net = Net::find($harvest->net_id);
+            if ($net && is_numeric($net->quantity)) {
+                $deduct = min($net->quantity, $harvest->fish_qty);
+                $net->quantity -= $deduct;
+                $net->save();
+            }
+        }
+
+        // Grow-out: reset all nets in pond
+        if ($harvest->type === 'grow_out') {
+            Net::where('pond_id', $harvest->pond_id)->update(['quantity' => 0]);
+        }
+
+        return response()->json(['message' => 'Harvest approved', 'harvest' => $harvest]);
+    }
+
+    // Reject a pending harvest
+    public function reject($id)
+    {
+        $harvest = HarvestLog::find($id);
+        if (!$harvest) return response()->json(['message' => 'Harvest not found'], 404);
+        if ($harvest->status !== 'pending') return response()->json(['message' => 'Only pending harvests can be rejected'], 400);
+
+        $harvest->status = 'rejected';
+        $harvest->save();
+
+        return response()->json(['message' => 'Harvest rejected', 'harvest' => $harvest]);
     }
 }

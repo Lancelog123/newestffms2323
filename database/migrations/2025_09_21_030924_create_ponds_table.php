@@ -8,7 +8,6 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // 1️⃣ Create ponds table first
         if (!Schema::hasTable('ponds')) {
             Schema::create('ponds', function (Blueprint $table) {
                 $table->id();
@@ -23,7 +22,6 @@ return new class extends Migration
             });
         }
 
-        // 2️⃣ Create nets table (depends on ponds)
         if (!Schema::hasTable('nets')) {
             Schema::create('nets', function (Blueprint $table) {
                 $table->id();
@@ -35,7 +33,6 @@ return new class extends Migration
             });
         }
 
-        // 3️⃣ Create tasks table
         if (!Schema::hasTable('tasks')) {
             Schema::create('tasks', function (Blueprint $table) {
                 $table->id();
@@ -48,7 +45,7 @@ return new class extends Migration
             });
         }
 
-        // 4️⃣ Create task_pond pivot table
+    
         if (!Schema::hasTable('task_pond')) {
             Schema::create('task_pond', function (Blueprint $table) {
                 $table->id();
@@ -62,7 +59,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        // Drop tables in reverse order to avoid foreign key errors
+
         Schema::dropIfExists('task_pond');
         Schema::dropIfExists('tasks');
         Schema::dropIfExists('nets');

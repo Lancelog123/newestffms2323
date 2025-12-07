@@ -18,13 +18,13 @@ class Report extends Model
         'status',
     ];
 
-    // Add this relationship
+
     public function pond()
     {
         return $this->belongsTo(Pond::class, 'pond_id');
     }
 
-    // Optional: relationship to worker
+
     public function worker()
     {
         return $this->belongsTo(User::class, 'worker_id');

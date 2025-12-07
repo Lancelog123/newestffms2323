@@ -11,7 +11,7 @@ class Task extends Model
 
     protected $fillable = ['title', 'remarks', 'type'];
 
-    // Ponds where this task is assigned
+
     public function ponds()
     {
         return $this->belongsToMany(Pond::class, 'pond_tasks', 'task_id', 'pond_id')
@@ -19,7 +19,6 @@ class Task extends Model
                     ->withTimestamps();
     }
 
-    // PondTask entries (daily assignments)
     public function pondTasks()
     {
         return $this->hasMany(PondTask::class);

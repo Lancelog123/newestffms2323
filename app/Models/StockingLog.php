@@ -21,13 +21,11 @@ class StockingLog extends Model
         'action_date',
     ];
 
-    // Relationship: StockingLog belongs to a Pond
     public function pond()
     {
         return $this->belongsTo(Pond::class);
     }
 
-    // Relationship: StockingLog belongs to a Net (nullable)
     public function net()
     {
         return $this->belongsTo(Net::class);
