@@ -8,9 +8,13 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PondTask extends Model
 {
-    use HasFactory,SoftDeletes;
+    use HasFactory, SoftDeletes;
 
-    protected $fillable = ['pond_id', 'task_id', 'status', 'date'];
+    // match your table name
+    protected $table = 'task_pond';
+
+    // allow mass assignment
+    protected $fillable = ['task_id', 'pond_id'];
 
 
     public function pond()
@@ -18,7 +22,6 @@ class PondTask extends Model
         return $this->belongsTo(Pond::class);
     }
 
- 
     public function task()
     {
         return $this->belongsTo(Task::class);

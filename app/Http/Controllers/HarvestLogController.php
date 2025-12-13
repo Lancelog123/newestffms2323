@@ -161,4 +161,52 @@ class HarvestLogController extends Controller
 
         return response()->json(['message' => 'Harvest rejected', 'harvest' => $harvest]);
     }
+    // Update a pending harvest
+public function update(Request $request, $id)
+{
+    $workerId = $request->user()->id;
+
+    $harvest = HarvestLog::where('user_id', $workerId)
+        ->where('status', 'pending')
+        ->find($id);
+
+    if (!$harvest) {
+        return response()->json(['message' => 'Pending harvest not found'], 404);
+    }
+
+    // Validation
+    $validator = Validator::make($request->all(), [
+        'fish_qty'       => 'required|integer|min:1',
+        'size_inch'      => 'required|numeric|min:0.1',
+        'price_per_unit' => 'required|numeric|min:0',
+        'buyer_name'     => 'nullable|string|max:255'
+    ]);
+
+    if ($validator->fails()) {
+        return response()->json(['errors'=>$validator->errors()], 422);
+    }
+
+    // Check net quantity if net_id exists
+    if ($harvest->type === 'fingerlings' && $harvest->net_id) {
+        $net = Net::find($harvest->net_id);
+        if ($net && $request->fish_qty > $net->quantity) {
+            return response()->json(['message'=>'Insufficient fish in source net'], 400);
+        }
+    }
+
+    // Update harvest
+    $harvest->update([
+        'fish_qty'       => $request->fish_qty,
+        'size_inch'      => $request->size_inch,
+        'price_per_unit' => $request->price_per_unit,
+        'buyer_name'     => $request->buyer_name ?? $harvest->buyer_name,
+        'total_amount'   => $request->fish_qty * $request->price_per_unit
+    ]);
+
+    return response()->json([
+        'message' => 'Pending harvest updated successfully',
+        'harvest' => $harvest
+    ]);
+}
+
 }

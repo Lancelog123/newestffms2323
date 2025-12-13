@@ -72,22 +72,25 @@ class TaskController extends Controller
         return response()->json(['message' => 'Task deleted successfully']);
     }
 
- 
     public function assignToPond(Request $request)
     {
         $request->validate([
             'task_id' => 'required|exists:tasks,id',
             'pond_ids' => 'required|array',
-            'pond_ids.*' => 'exists:ponds,id'
+            'pond_ids.*' => 'exists:ponds,id',
         ]);
-
-        $task = Task::find($request->task_id);
-
-        $task->ponds()->syncWithoutDetaching($request->pond_ids);
-
-        return response()->json(['message' => 'Task assigned to ponds successfully']);
+    
+        foreach ($request->pond_ids as $pond_id) {
+            PondTask::create([
+                'task_id' => $request->task_id,
+                'pond_id' => $pond_id,
+            ]);
+        }
+    
+        return response()->json(['message' => 'Task assigned to pond(s) successfully']);
     }
-
+    
+    
    
     public function tasksForPondWorker(Request $request)
     {

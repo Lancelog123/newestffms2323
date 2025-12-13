@@ -26,13 +26,15 @@ class TransferLogController extends Controller
 
     // Approve a transfer
    // Approve a transfer
-public function approve(Request $request, $id)
+  public function approve(Request $request, $id)
 {
     if ($request->user()->role !== 'admin') {
         return response()->json(['message' => 'Unauthorized'], 403);
     }
 
-    $transfer = TransferLog::with(['fromNet', 'fromPond', 'toNet', 'toNet.pond'])->find($id);
+    // Retrieve the transfer with all necessary relations
+    $transfer = TransferLog::with(['fromNet', 'fromPond', 'toNet', 'toNet.pond'])
+                           ->find($id);
 
     if (!$transfer || $transfer->status !== 'pending') {
         return response()->json(['message' => 'Transfer not found or already processed'], 400);
@@ -40,57 +42,109 @@ public function approve(Request $request, $id)
 
     $fromType = strtolower($transfer->fromPond->type);
     $toType = null;
+
     if ($transfer->toNet && $transfer->toNet->pond) {
         $toType = strtolower($transfer->toNet->pond->type);
     } else {
-        // If no net, assume target pond is grow-out
+        // If no net, assume target pond is grow-out or another type
         $targetPond = DB::table('ponds')->where('id', $transfer->to_pond_id ?? null)->first();
         $toType = $targetPond ? strtolower($targetPond->type) : null;
     }
 
-    // Only allow fingerlings → grow-out
+    // Allow transfers:
+    // 1. Breeders pond → To Net
+    // 2. Fingerlings → Grow-out (previous validation)
+    if ($fromType === 'breeders' && !$transfer->fromNet && $transfer->toNet) {
+        // From breeders pond to a specific net (net1 in this case)
+        // Ensure the transfer to a net is allowed
+        return $this->approveBreedersToNet($transfer); // new method for handling breeders → net
+    }
+
+    // Only allow fingerlings → grow-out (existing logic)
     if ($fromType !== 'fingerlings' || $toType !== 'growout') {
         return response()->json([
-            'message' => 'Transfers can only be approved from fingerlings ponds to grow-out ponds'
+            'message' => 'Transfers can only be approved from fingerlings ponds to grow-out ponds or breeders to net'
         ], 422);
     }
 
     DB::beginTransaction();
     try {
-        // Reduce quantity from source net
-        if ($transfer->fromNet) {
-            if ($transfer->fromNet->quantity < $transfer->quantity) {
-                return response()->json(['message' => 'Insufficient fish in source net'], 400);
-            }
-            $transfer->fromNet->quantity -= $transfer->quantity;
-            $transfer->fromNet->save();
+        // Handle general transfers (fingerlings → grow-out) here
+        return $this->approveFingerlingsToGrowout($transfer);
+    } catch (\Exception $e) {
+        DB::rollBack();
+        return response()->json(['message' => 'Approval failed', 'error' => $e->getMessage()], 500);
+    }
+}
+
+// Handle transfers from Breeders to Net
+private function approveBreedersToNet($transfer)
+{
+    DB::beginTransaction();
+
+    try {
+        // Validate that we have a net for the "To Net" pond
+        $maxPerNet = 20000;  // max fish allowed per net
+        $requiredSpace = ceil($transfer->quantity * 1.2); // 20% extra space for mortality
+        if (($transfer->toNet->quantity + $requiredSpace) > $maxPerNet) {
+            $availableSpace = $maxPerNet - $transfer->toNet->quantity;
+            return response()->json([
+                'message' => "Target net can only accept {$availableSpace} more fish (20% mortality)"
+            ], 422);
         }
 
-        // Add quantity to target net if exists
-        if ($transfer->toNet) {
-            $maxPerNet = 20000;
-            $requiredSpace = ceil($transfer->quantity * 1.2);
-            if (($transfer->toNet->quantity + $requiredSpace) > $maxPerNet) {
-                $availableSpace = $maxPerNet - $transfer->toNet->quantity;
-                return response()->json([
-                    'message' => "Target net can only accept {$availableSpace} more fish (20% mortality)"
-                ], 422);
-            }
-            $transfer->toNet->quantity += $transfer->quantity;
-            $transfer->toNet->save();
-        }
+        // No need to reduce quantity from source pond in this case, because there's no net
+        // Instead, check the transfer and add quantity to target net
+        $transfer->toNet->quantity += $transfer->quantity;
+        $transfer->toNet->save();
 
         // Approve transfer
         $transfer->status = 'approved';
         $transfer->save();
 
         DB::commit();
-        return response()->json(['message' => 'Transfer approved', 'transfer' => $transfer]);
+        return response()->json(['message' => 'Breeders to Net transfer approved', 'transfer' => $transfer]);
     } catch (\Exception $e) {
         DB::rollBack();
-        return response()->json(['message' => 'Approval failed', 'error' => $e->getMessage()], 500);
+        return response()->json(['message' => 'Breeders to Net approval failed', 'error' => $e->getMessage()], 500);
     }
 }
+
+// Handle fingerlings → grow-out transfer (existing)
+private function approveFingerlingsToGrowout($transfer)
+{
+    // Reduce quantity from source net
+    if ($transfer->fromNet) {
+        if ($transfer->fromNet->quantity < $transfer->quantity) {
+            return response()->json(['message' => 'Insufficient fish in source net'], 400);
+        }
+        $transfer->fromNet->quantity -= $transfer->quantity;
+        $transfer->fromNet->save();
+    }
+
+    // Add quantity to target net if exists
+    if ($transfer->toNet) {
+        $maxPerNet = 20000;
+        $requiredSpace = ceil($transfer->quantity * 1.2); // 20% extra space for mortality
+        if (($transfer->toNet->quantity + $requiredSpace) > $maxPerNet) {
+            $availableSpace = $maxPerNet - $transfer->toNet->quantity;
+            return response()->json([
+                'message' => "Target net can only accept {$availableSpace} more fish (20% mortality)"
+            ], 422);
+        }
+        $transfer->toNet->quantity += $transfer->quantity;
+        $transfer->toNet->save();
+    }
+
+    // Approve transfer
+    $transfer->status = 'approved';
+    $transfer->save();
+
+    DB::commit();
+    return response()->json(['message' => 'Transfer approved', 'transfer' => $transfer]);
+}
+
+   
 
 
     // Reject a transfer

@@ -33,10 +33,15 @@ class PondController extends Controller
             return response()->json(['data' => []]);
         }
 
-        $ponds = Pond::whereHas('workers', fn($q) => $q->where('users.id', $worker_id))
-            ->select('id', 'name', 'type', 'category', 'location', 'sqm')
-            ->orderBy('name')
-            ->get();
+        $query = Pond::whereHas('workers', fn($q) => $q->where('users.id', $worker_id))
+            ->select('id', 'name', 'type', 'category', 'location', 'sqm');
+
+        // Filter by type if provided
+        if ($request->has('type')) {
+            $query->where('type', $request->query('type'));
+        }
+
+        $ponds = $query->orderBy('name')->get();
 
         return response()->json(['data' => $ponds]);
     }

@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 
 class WaterParameterController extends Controller
 {
-    
+    // List all ponds with their water parameters
     public function index()
     {
         $ponds = Pond::with('waterParameters')->get();
@@ -17,6 +17,7 @@ class WaterParameterController extends Controller
             'pond_id' => $pond->id,
             'pond_name' => $pond->name,
             'parameters' => $pond->waterParameters->map(fn($wp) => [
+                'id' => $wp->id,
                 'week' => $wp->week,
                 'month' => $wp->month,
                 'temperature' => $wp->temperature,
@@ -25,12 +26,15 @@ class WaterParameterController extends Controller
                 'nitrate' => $wp->nitrate,
                 'alerts' => $wp->alerts,
                 'suggestions' => $wp->suggestions,
+                'created_at' => $wp->created_at,
+                'updated_at' => $wp->updated_at,
             ]),
         ]);
 
         return response()->json(['data' => $response]);
     }
 
+    // Record a new water parameter entry
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -48,6 +52,8 @@ class WaterParameterController extends Controller
         return response()->json([
             'message' => 'Water parameter recorded successfully',
             'data' => [
+                'id' => $wp->id,
+                'pond_id' => $wp->pond_id,
                 'week' => $wp->week,
                 'month' => $wp->month,
                 'temperature' => $wp->temperature,
@@ -56,11 +62,13 @@ class WaterParameterController extends Controller
                 'nitrate' => $wp->nitrate,
                 'alerts' => $wp->alerts,
                 'suggestions' => $wp->suggestions,
+                'created_at' => $wp->created_at,
+                'updated_at' => $wp->updated_at,
             ]
         ], 201);
     }
 
-  
+    // Show a specific water parameter
     public function show($id)
     {
         $wp = WaterParameter::find($id);
@@ -70,6 +78,8 @@ class WaterParameterController extends Controller
         }
 
         return response()->json([
+            'id' => $wp->id,
+            'pond_id' => $wp->pond_id,
             'week' => $wp->week,
             'month' => $wp->month,
             'temperature' => $wp->temperature,
@@ -78,6 +88,48 @@ class WaterParameterController extends Controller
             'nitrate' => $wp->nitrate,
             'alerts' => $wp->alerts,
             'suggestions' => $wp->suggestions,
+            'created_at' => $wp->created_at,
+            'updated_at' => $wp->updated_at,
         ]);
+    }
+
+    // Optional: Update a water parameter entry
+    public function update(Request $request, $id)
+    {
+        $wp = WaterParameter::find($id);
+
+        if (!$wp) {
+            return response()->json(['message' => 'Water parameter not found'], 404);
+        }
+
+        $validated = $request->validate([
+            'week' => 'sometimes|integer|min:1|max:5',
+            'month' => 'sometimes|integer|min:1|max:12',
+            'temperature' => 'sometimes|numeric',
+            'ph' => 'sometimes|numeric',
+            'do' => 'sometimes|numeric',
+            'nitrate' => 'nullable|numeric',
+        ]);
+
+        $wp->update($validated);
+
+        return response()->json([
+            'message' => 'Water parameter updated successfully',
+            'data' => $wp
+        ]);
+    }
+
+    // Optional: Delete a water parameter entry
+    public function destroy($id)
+    {
+        $wp = WaterParameter::find($id);
+
+        if (!$wp) {
+            return response()->json(['message' => 'Water parameter not found'], 404);
+        }
+
+        $wp->delete();
+
+        return response()->json(['message' => 'Water parameter deleted successfully']);
     }
 }

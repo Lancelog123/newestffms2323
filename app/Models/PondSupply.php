@@ -29,4 +29,6 @@ class PondSupply extends Model
     {
         return $this->quantity * $this->unit_price;
     }
+
+
 }

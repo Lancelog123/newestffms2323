@@ -10,41 +10,43 @@ use Illuminate\Support\Facades\Validator;
 
 class NetController extends Controller
 {
-    /**
-     * List nets (filtered by pond if provided)
-     */
+
     public function index(Request $request)
     {
         $pond_id = $request->query('pond_id');
-
+        $pond_type = $request->query('pond_type'); 
+    
+        $query = Net::query();
+    
         if ($pond_id) {
-            $pond = Pond::find($pond_id);
-
-            // Only fingerlings ponds allowed
-            if (!$pond || strtolower($pond->type) !== 'fingerlings') {
-                return response()->json(['data' => []]);
-            }
+            $query->where('pond_id', $pond_id);
         }
+    
+        if ($pond_type) {
+            $query->whereHas('pond', fn($q) => $q->where('type', $pond_type));
+        }
+    
+        $nets = $query->orderBy('identifier')->get();
+    
 
-        $nets = Net::when($pond_id, fn($q) => $q->where('pond_id', $pond_id))
-                    ->orderBy('identifier')
-                    ->paginate(50);
-
+        $nets->transform(function($net){
+            $net->pond_name = $net->pond->name ?? 'N/A';
+            return $net;
+        });
+    
         return response()->json(['data' => $nets]);
     }
+    
+    
 
-    /**
-     * FIXED: Maximum capacity per net = 20,000 fingerlings
-     */
+
     private function maxNetCapacity()
     {
         return 20000;
     }
 
 
-    /**
-     * Create new net
-     */
+
     public function store(Request $request)
     {
         $validator = Validator::make($request->all(), [
@@ -63,7 +65,6 @@ class NetController extends Controller
             return response()->json(['errors' => ['pond_id' => ['Pond not found']]], 422);
         }
 
-        // Only fingerlings pond can have nets
         if (strtolower($pond->type) !== 'fingerlings') {
             return response()->json([
                 'errors' => ['pond_id' => ['Only fingerlings ponds can have nets']]
@@ -103,9 +104,7 @@ class NetController extends Controller
     }
 
 
-    /**
-     * Update net
-     */
+ 
     public function update(Request $request, $id)
     {
         $net = Net::findOrFail($id);
@@ -158,9 +157,6 @@ class NetController extends Controller
     }
 
 
-    /**
-     * Delete net
-     */
     public function destroy($id)
     {
         $net = Net::findOrFail($id);

@@ -15,6 +15,8 @@ class TransferLog extends Model
     
         'from_pond_id', 
         'to_net_id',
+    'to_pond_id',
+        'from_net_id',
         'quantity',
     ];
 
@@ -35,5 +37,9 @@ class TransferLog extends Model
     public function fromPond()
     {
         return $this->belongsTo(Pond::class, 'from_pond_id');
+    }
+    public function toPond()
+    {
+        return $this->belongsTo(Pond::class, 'to_pond_id');
     }
 }

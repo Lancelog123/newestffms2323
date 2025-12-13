@@ -53,4 +53,8 @@ class Pond extends Model
                     ->withTimestamps()
                     ->select('tasks.id', 'tasks.title', 'tasks.type'); 
     }
+    public function waterParameters() {
+        return $this->hasMany(WaterParameter::class);
+    }
+    
 }
